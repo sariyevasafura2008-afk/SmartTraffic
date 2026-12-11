@@ -41,12 +41,12 @@
         linear-gradient(160deg, #090d14 0%, #111927 55%, #0c121c 100%);
     }
 
-    .welcome-screen.hidden { display: none; }
+    .welcome-screen.hidden { display: none !important; }
 
     .welcome-card {
       width: 100%;
       max-width: 410px;
-      background: rgba(20, 26, 36, 0.92);
+      background: rgba(20, 26, 36, 0.94);
       backdrop-filter: blur(12px);
       border: 1px solid var(--border);
       border-radius: 22px;
@@ -146,7 +146,7 @@
 
     /* Əsas Tətbiq İnterfeysi */
     .app-shell { display: none; }
-    .app-shell.active { display: block; }
+    .app-shell.active { display: block !important; }
 
     .topbar {
       background: var(--surface);
@@ -462,12 +462,12 @@
 
       <div class="field">
         <label for="authUsername">İstifadəçi adı</label>
-        <input id="authUsername" type="text" placeholder="məsələn: surucu_01" />
+        <input id="authUsername" type="text" placeholder="məsələn: Safura" />
       </div>
 
       <div class="field">
         <label for="authPassword">Şifrə</label>
-        <input id="authPassword" type="password" placeholder="ən az 4 simvol" />
+        <input id="authPassword" type="password" placeholder="şifrə" />
       </div>
 
       <div class="field" id="roleField" style="display:none;">
@@ -666,13 +666,12 @@
       getFirestore,
       collection,
       doc,
+      getDoc,
       setDoc,
       addDoc,
       updateDoc,
       deleteDoc,
       onSnapshot,
-      query,
-      orderBy,
       increment
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -723,6 +722,14 @@
     let followedRoads = [];
     let allRoadFollows = [];
 
+    function refreshAllViews() {
+      renderAuthUI();
+      renderRoadsAndRoutes();
+      renderIncidents();
+      renderViolations();
+      syncCarsWithDensity();
+    }
+
     function showWelcomeScreen() {
       document.getElementById("welcomeScreen").classList.remove("hidden");
       document.getElementById("appShell").classList.remove("active");
@@ -731,6 +738,7 @@
     function enterAppShell() {
       document.getElementById("welcomeScreen").classList.add("hidden");
       document.getElementById("appShell").classList.add("active");
+      refreshAllViews();
     }
 
     const tabLoginBtn = document.getElementById("tabLoginBtn");
@@ -838,7 +846,7 @@
         followedRoads = [];
       } else {
         followedRoads = allRoadFollows
-          .filter((f) => f.username === currentUser.username)
+          .filter((f) => f.username.toLowerCase() === currentUser.username.toLowerCase())
           .map((f) => f.road_name);
       }
     }
@@ -867,12 +875,18 @@
       }
     }
 
+    function sortByNewest(a, b) {
+      return Number(b.created_ts || 0) - Number(a.created_ts || 0);
+    }
+
     function startRealtimeListeners() {
       onSnapshot(
-        query(collection(db, "incidents"), orderBy("created_ts", "desc")),
+        collection(db, "incidents"),
         (snap) => {
           setDbBadge(true);
-          incidents = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          incidents = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .sort(sortByNewest);
           renderIncidents();
         },
         () => {
@@ -883,10 +897,12 @@
       );
 
       onSnapshot(
-        query(collection(db, "violations"), orderBy("created_ts", "desc")),
+        collection(db, "violations"),
         (snap) => {
           setDbBadge(true);
-          violations = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          violations = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .sort(sortByNewest);
           renderViolations();
         },
         () => {
@@ -1081,6 +1097,7 @@
 
     function renderViolations() {
       const body = document.getElementById("violationsBody");
+      if (!body) return;
       body.innerHTML = "";
       let totalFine = 0;
 
@@ -1098,12 +1115,14 @@
         body.appendChild(tr);
       });
 
-      document.getElementById("violationSummaryText").textContent = `${totalFine} AZN (${violations.length} qeyd)`;
+      const sumEl = document.getElementById("violationSummaryText");
+      if (sumEl) sumEl.textContent = `${totalFine} AZN (${violations.length} qeyd)`;
     }
 
     function renderRoadsAndRoutes() {
       const container = document.getElementById("roadsContainer");
       const compareBox = document.getElementById("routeCompareBox");
+      if (!container || !compareBox) return;
       container.innerHTML = "";
       compareBox.innerHTML = "";
 
@@ -1145,7 +1164,7 @@
       }
 
       const existing = allRoadFollows.find(
-        (f) => f.username === currentUser.username && f.road_name === roadName
+        (f) => f.username.toLowerCase() === currentUser.username.toLowerCase() && f.road_name === roadName
       );
 
       try {
@@ -1173,6 +1192,7 @@
 
     function renderIncidents() {
       const list = document.getElementById("incidentsList");
+      if (!list) return;
       list.innerHTML = "";
       if (!incidents.length) {
         list.innerHTML = `<div class="panel" style="color:var(--muted);">Hələ hadisə və ya şərh yoxdur. İlk qeydi sən yaz!</div>`;
@@ -1270,10 +1290,11 @@
       } catch (_) {
         setDbBadge(false);
         incidents.unshift({ id: Date.now(), ...newDoc });
+        incidents.sort(sortByNewest);
         saveFallback();
         document.getElementById("incNote").value = "";
         renderIncidents();
-        showToast("Lokal ehtiyatda saxlandı (Firestore qaydalarını yoxlayın).");
+        showToast("Lokal ehtiyatda saxlandı.");
       }
     });
 
@@ -1283,29 +1304,49 @@
       const role = document.getElementById("authRole").value;
 
       if (username.length < 2) {
-        showToast("İstifadəçi adını yaz.");
+        showToast("Ən azı 2 hərfli istifadəçi adı yaz.");
         return;
       }
 
-      currentUser = { username, role };
-      localStorage.setItem("smarttraffic_user", JSON.stringify(currentUser));
+      const userKey = username.toLowerCase();
 
       try {
-        await setDoc(doc(db, "users", username.toLowerCase()), {
-          username,
-          role,
-          mode: authMode,
-          last_login: Date.now()
-        }, { merge: true });
+        const userRef = doc(db, "users", userKey);
+        const snap = await getDoc(userRef);
         setDbBadge(true);
-      } catch (_) {}
 
+        if (authMode === "register") {
+          if (snap.exists()) {
+            showToast(`"${username}" adı artıq qeydiyyatdadır. Başqa ad yaz və ya "Giriş Et" seç.`);
+            return;
+          }
+          await setDoc(userRef, {
+            username,
+            role,
+            created_ts: Date.now(),
+            last_login: Date.now()
+          });
+        } else {
+          await setDoc(userRef, {
+            username,
+            role: snap.exists() && snap.data().role ? snap.data().role : role,
+            last_login: Date.now()
+          }, { merge: true });
+        }
+
+        const finalRole = snap.exists() && snap.data().role ? snap.data().role : role;
+        currentUser = { username, role: finalRole };
+      } catch (_) {
+        currentUser = { username, role };
+      }
+
+      localStorage.setItem("smarttraffic_user", JSON.stringify(currentUser));
+      guestEntered = false;
       recomputeUserFollows();
       enterAppShell();
-      renderAuthUI();
-      renderRoadsAndRoutes();
-      renderIncidents();
-      showToast(`Xoş gəldin, ${username}`);
+      showToast(authMode === "register"
+        ? `Qeydiyyat tamamlandı! Xoş gəldin, ${username}`
+        : `Xoş gəldin, ${username}`);
     });
 
     document.getElementById("openAuthBtn").addEventListener("click", () => {
@@ -1318,9 +1359,7 @@
       localStorage.removeItem("smarttraffic_user");
       sessionStorage.removeItem("smarttraffic_guest");
       followedRoads = [];
-      renderAuthUI();
-      renderRoadsAndRoutes();
-      renderIncidents();
+      refreshAllViews();
       showWelcomeScreen();
       showToast("Çıxış edildi.");
     });
@@ -1432,11 +1471,7 @@
       showWelcomeScreen();
     }
 
-    renderAuthUI();
-    renderRoadsAndRoutes();
-    renderIncidents();
-    renderViolations();
-    syncCarsWithDensity();
+    refreshAllViews();
     startRealtimeListeners();
     fetchLiveTfLData(true);
     requestAnimationFrame(drawFrame);
