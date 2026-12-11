@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartTraffic — Ağıllı Kəsişmə, Radar və Canlı TfL API</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #141a24;
+      --surface-2: #1c2433;
+      --border: #2a3548;
+      --text: #eef3f9;
+      --muted: #93a1b5;
+      --primary: #4da3ff;
+      --green: #3dd68c;
+      --red: #ff6b7a;
+      --amber: #f5b942;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    /* Açılış / Giriş Ekranı */
+    .welcome-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background:
+        radial-gradient(circle at 18% 20%, rgba(61, 214, 140, 0.14), transparent 42%),
+        radial-gradient(circle at 82% 80%, rgba(77, 163, 255, 0.16), transparent 45%),
+        linear-gradient(160deg, #090d14 0%, #111927 55%, #0c121c 100%);
+    }
+
+    .welcome-screen.hidden { display: none; }
+
+    .welcome-card {
+      width: 100%;
+      max-width: 410px;
+      background: rgba(20, 26, 36, 0.92);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 28px 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .welcome-brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .welcome-brand h1 {
+      font-size: 1.55rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-top: 10px;
+    }
+
+    .welcome-brand p {
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .auth-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .auth-switch button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 8px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+    }
+
+    .auth-switch button.active {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 13px;
+    }
+
+    .field label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .field input, .field select {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+    }
+
+    .welcome-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .welcome-actions button {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 11px;
+      font-size: 0.92rem;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .btn-ghost:hover {
+      background: var(--surface-2);
+    }
+
+    /* Əsas Tətbiq İnterfeysi */
+    .app-shell { display: none; }
+    .app-shell.active { display: block; }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-name {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .nav-tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .nav-tab:hover {
+      color: var(--text);
+      background: var(--surface-2);
+    }
+
+    .nav-tab.active {
+      color: var(--primary);
+      background: rgba(77, 163, 255, 0.12);
+      border-color: rgba(77, 163, 255, 0.35);
+    }
+
+    .auth-area {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .pill.ok { color: var(--green); border-color: rgba(61, 214, 140, 0.35); }
+    .pill.warn { color: var(--amber); border-color: rgba(245, 185, 66, 0.35); }
+
+    .page {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 20px 44px;
+    }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .page-head h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+    }
+
+    .page-head p {
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    canvas {
+      width: 100%;
+      height: 360px;
+      background: #11161e;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: block;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit;
+      font-size: 0.88rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 8px 12px;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: opacity 0.15s ease;
+    }
+
+    button:hover { opacity: 0.92; }
+
+    .btn-primary { background: var(--primary); color: #0b111a; border-color: var(--primary); }
+    .btn-green { background: var(--green); color: #0b111a; border-color: var(--green); }
+    .btn-red { background: var(--red); color: #0b111a; border-color: var(--red); }
+    .btn-amber { background: var(--amber); color: #0b111a; border-color: var(--amber); }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .kpi {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .kpi .k-label { font-size: 0.78rem; color: var(--muted); }
+    .kpi .k-val { font-size: 1.1rem; font-weight: 700; margin-top: 3px; }
+    .kpi .k-sub { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+
+    .list-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .list-row {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 76px;
+      resize: vertical;
+      margin-bottom: 10px;
+    }
+
+    .incident-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .incident-item.followed-road {
+      border-color: rgba(245, 185, 66, 0.55);
+    }
+
+    .incident-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 0.85rem;
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: rgba(77, 163, 255, 0.15);
+      color: var(--primary);
+      margin-right: 6px;
+    }
+
+    .tag.done { background: rgba(61, 214, 140, 0.15); color: var(--green); }
+    .tag.watch { background: rgba(245, 185, 66, 0.18); color: var(--amber); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th, td {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    th { color: var(--muted); font-weight: 600; }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: var(--surface);
+      border: 1px solid var(--primary);
+      color: var(--text);
+      padding: 11px 15px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      display: none;
+      z-index: 70;
+      max-width: 380px;
+    }
+
+    @media (max-width: 600px) {
+      canvas { height: 280px; }
+      .topbar-inner { padding: 10px 14px; }
+      .page { padding: 16px 14px 36px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 1. Açılış / Giriş Ekranı -->
+  <section id="welcomeScreen" class="welcome-screen">
+    <div class="welcome-card">
+      <div class="welcome-brand">
+        <svg width="54" height="54" viewBox="0 0 40 40" fill="none" aria-label="SmartTraffic loqosu">
+          <defs>
+            <linearGradient id="sGradBig" x1="10" y1="10" x2="30" y2="30" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#3dd68c"/>
+              <stop offset="100%" stop-color="#4da3ff"/>
+            </linearGradient>
+          </defs>
+          <circle cx="20" cy="20" r="17.5" fill="#18202c" stroke="#2f3d52" stroke-width="1.6"/>
+          <path d="M27.5 8.5A13.5 13.5 0 0 1 33.5 20" stroke="url(#sGradBig)" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M24.2 13.4C24.2 11.4 22.3 10.2 19.8 10.2C17.1 10.2 15.3 11.6 15.3 13.7C15.3 15.8 17.1 16.8 20.1 17.6C23.4 18.4 25.1 19.8 25.1 22.4C25.1 25.1 22.8 27 19.6 27C16.4 27 14.3 25.4 14.1 23" stroke="url(#sGradBig)" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="31.5" cy="12" r="2.8" fill="#3dd68c"/>
+        </svg>
+        <h1>SmartTraffic</h1>
+        <p>Xoş gəlmisiniz. Ağıllı kəsişmə, canlı TfL yol API və icma platforması.</p>
+      </div>
+
+      <div class="auth-switch">
+        <button id="tabLoginBtn" class="active" type="button">Giriş Et</button>
+        <button id="tabRegisterBtn" type="button">Qeydiyyatdan keç</button>
+      </div>
+
+      <div class="field">
+        <label for="authUsername">İstifadəçi adı</label>
+        <input id="authUsername" type="text" placeholder="məsələn: surucu_01" />
+      </div>
+
+      <div class="field">
+        <label for="authPassword">Şifrə</label>
+        <input id="authPassword" type="password" placeholder="ən az 4 simvol" />
+      </div>
+
+      <div class="field" id="roleField" style="display:none;">
+        <label for="authRole">Rol</label>
+        <select id="authRole">
+          <option value="Sürücü">Sürücü</option>
+          <option value="Operator">Operator</option>
+        </select>
+      </div>
+
+      <div class="welcome-actions">
+        <button id="submitAuthBtn" class="btn-green" type="button">Giriş Et</button>
+        <button id="guestContinueBtn" class="btn-ghost" type="button">Hesab yaratmadan davam et</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Əsas Tətbiq Ekranı -->
+  <div id="appShell" class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-label="SmartTraffic loqosu">
+            <defs>
+              <linearGradient id="sGrad" x1="10" y1="10" x2="30" y2="30" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#3dd68c"/>
+                <stop offset="100%" stop-color="#4da3ff"/>
+              </linearGradient>
+            </defs>
+            <circle cx="20" cy="20" r="17.5" fill="#18202c" stroke="#2f3d52" stroke-width="1.6"/>
+            <path d="M27.5 8.5A13.5 13.5 0 0 1 33.5 20" stroke="url(#sGrad)" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M24.2 13.4C24.2 11.4 22.3 10.2 19.8 10.2C17.1 10.2 15.3 11.6 15.3 13.7C15.3 15.8 17.1 16.8 20.1 17.6C23.4 18.4 25.1 19.8 25.1 22.4C25.1 25.1 22.8 27 19.6 27C16.4 27 14.3 25.4 14.1 23" stroke="url(#sGrad)" stroke-width="2.6" stroke-linecap="round"/>
+            <circle cx="31.5" cy="12" r="2.8" fill="#3dd68c"/>
+          </svg>
+          <div>
+            <div class="brand-name">SmartTraffic</div>
+            <div class="brand-sub">Kəsişmə · Canlı TfL API · İcma</div>
+          </div>
+        </div>
+
+        <nav class="nav-tabs" aria-label="Əsas bölmələr">
+          <button class="nav-tab active" data-view="simView">Simulyasiya</button>
+          <button class="nav-tab" data-view="roadsView">Yollar və Canlı TfL</button>
+          <button class="nav-tab" data-view="radarView">Radar Protokolu</button>
+          <button class="nav-tab" data-view="communityView">İcma Hadisələri</button>
+        </nav>
+
+        <div class="auth-area">
+          <span id="tflBadge" class="pill warn">TfL Yüklənir...</span>
+          <span id="dbBadge" class="pill warn">Yoxlanır...</span>
+          <span id="userBadge" class="pill">Qonaq</span>
+          <button id="openAuthBtn" class="btn-primary">Giriş</button>
+          <button id="logoutBtn" style="display:none;">Çıxış</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <!-- 1. Simulyasiya səhifəsi -->
+      <section id="simView" class="view active">
+        <div class="page-head">
+          <div>
+            <h1>Canlı Kəsişmə Simulyasiyası</h1>
+            <p>Max-Heap ən sıx istiqaməti seçir; Transport for London (TfL) rəsmi API-sindən gələn real yol statusu hər 60 saniyədə avtomatik yenilənir.</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <canvas id="simCanvas" width="960" height="360"></canvas>
+
+          <div class="toolbar">
+            <select id="targetDirSelect" title="Sıxlığı artırılacaq istiqamət">
+              <option value="0">Şimal (A1 London Road)</option>
+              <option value="1">Şərq (A12 Eastern Ave)</option>
+              <option value="2">Cənub (A20 Sidcup Rd)</option>
+              <option value="3">Qərb (A40 Western Ave)</option>
+            </select>
+            <button id="toggleSimBtn" class="btn-green">Dayandır</button>
+            <button id="addDensityBtn" class="btn-primary">Sıxlıq Artır (+15)</button>
+            <button id="triggerRadarBtn" class="btn-red">Radar Pozuntusu Yarat</button>
+            <button id="refreshTflBtn" class="btn-amber">Canlı TfL Yenilə</button>
+          </div>
+
+          <div class="kpi-row">
+            <div class="kpi">
+              <div class="k-label">Aktiv Yaşıl İstiqamət (Max-Heap)</div>
+              <div class="k-val" id="greenDirText">Şimal</div>
+              <div class="k-sub" id="heapReasonText">Max-Heap müqayisəsi hazırlanır...</div>
+            </div>
+            <div class="kpi">
+              <div class="k-label">Xəritədəki Maşın və Radar Vəziyyəti</div>
+              <div class="k-val" id="violationSummaryText">0 AZN (0 qeyd)</div>
+              <div class="k-sub" id="visibleCarsText">Maşın sayı hesablanır...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Yollar və Canlı TfL API səhifəsi -->
+      <section id="roadsView" class="view">
+        <div class="page-head">
+          <div>
+            <h1>Rəsmi TfL Yol Statusları və Keçid Vaxtı</h1>
+            <p>Birbaşa <code>api.tfl.gov.uk/Road/a1,a12,a20,a40</code> endpoint-indən açarsız gələn real vaxt məlumatları.</p>
+          </div>
+          <button id="refreshTflBtn2" class="btn-primary">TfL API-ni İndi Yenilə</button>
+        </div>
+
+        <div class="panel" style="font-size:0.85rem; color:var(--muted);">
+          <strong>Canlı API Mənbəyi:</strong> <span id="tflLastSyncText">Sorğu göndərilir...</span>
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <h2 style="font-size:1rem; margin-bottom:12px;">Yollar, Canlı Status və İzləmə</h2>
+            <div id="roadsContainer" class="list-stack"></div>
+          </div>
+
+          <div class="panel">
+            <h2 style="font-size:1rem; margin-bottom:12px;">Təxmini Keçid Vaxtı Müqayisəsi</h2>
+            <div id="routeCompareBox" class="list-stack"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Radar Protokolu səhifəsi -->
+      <section id="radarView" class="view">
+        <div class="page-head">
+          <div>
+            <h1>Radar Pozuntuları Protokolu</h1>
+            <p>Sürət limiti 60 km/s-dir. Pozuntu qeydlərini CSV formatında ixrac edə bilərsən.</p>
+          </div>
+          <button id="exportCsvBtn" class="btn-amber">CSV İxrac Et</button>
+        </div>
+
+        <div class="panel" style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Nömrə</th>
+                <th>Yol</th>
+                <th>Pozuntu</th>
+                <th>Sürət</th>
+                <th>Cərimə / Bal</th>
+                <th>Saat</th>
+              </tr>
+            </thead>
+            <tbody id="violationsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. İcma Hadisələri səhifəsi -->
+      <section id="communityView" class="view">
+        <div class="page-head">
+          <div>
+            <h1>Ortaq Yol Hadisələri və Rəylər</h1>
+            <p>Yoldakı tıxac, təmir və ya maneə barədə məlumat paylaş və icma qeydlərini təsdiqlə.</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="form-row">
+            <select id="incRoad">
+              <option value="A1 London Road">A1 London Road</option>
+              <option value="A12 Eastern Ave">A12 Eastern Ave</option>
+              <option value="A20 Sidcup Rd">A20 Sidcup Rd</option>
+              <option value="A40 Western Ave">A40 Western Ave</option>
+            </select>
+            <select id="incCategory">
+              <option value="Tıxac">Tıxac</option>
+              <option value="Təmir">Təmir</option>
+              <option value="Radar">Radar</option>
+              <option value="Qəza/Maneə">Qəza/Maneə</option>
+            </select>
+            <select id="incSeverity">
+              <option value="Aşağı">Aşağı</option>
+              <option value="Orta" selected>Orta</option>
+              <option value="Yüksək">Yüksək</option>
+            </select>
+          </div>
+          <textarea id="incNote" placeholder="Yoldakı vəziyyət barədə qısa rəy və ya hadisə qeydi yaz..."></textarea>
+          <button id="postIncidentBtn" class="btn-primary">Göndər</button>
+        </div>
+
+        <div id="incidentsList" class="list-stack"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const SPEED_LIMIT = 60;
+    const STORAGE_KEY = "smarttraffic_tfl_v1";
+    const TFL_REFRESH_SECONDS = 60;
+
+    let backendOnline = false;
+    let currentUser = JSON.parse(localStorage.getItem("smarttraffic_user") || "null");
+    let guestEntered = sessionStorage.getItem("smarttraffic_guest") === "1";
+    let authMode = "login";
+    let running = true;
+    let tflCountdown = TFL_REFRESH_SECONDS;
+    let lastTflSyncStr = "Hələ yenilənməyib";
+
+    const directions = [
+      { id: "a1", key: "N", label: "Şimal", road: "A1 London Road", density: 28, status: "Yüklənir...", detail: "Transport for London API" },
+      { id: "a12", key: "E", label: "Şərq", road: "A12 Eastern Ave", density: 22, status: "Yüklənir...", detail: "Transport for London API" },
+      { id: "a20", key: "S", label: "Cənub", road: "A20 Sidcup Rd", density: 18, status: "Yüklənir...", detail: "Transport for London API" },
+      { id: "a40", key: "W", label: "Qərb", road: "A40 Western Ave", density: 26, status: "Yüklənir...", detail: "Transport for London API" }
+    ];
+
+    let activeGreenIdx = 0;
+    let lastSwitchTime = performance.now();
+    const MIN_GREEN_MS = 6000;
+    const HYSTERESIS_GAP = 4;
+
+    const MIN_DENSITY = 5;
+    const MAX_DENSITY = 85;
+    let lastAutoTrafficTime = performance.now();
+    const AUTO_TRAFFIC_INTERVAL_MS = 2500;
+
+    function showWelcomeScreen() {
+      document.getElementById("welcomeScreen").classList.remove("hidden");
+      document.getElementById("appShell").classList.remove("active");
+    }
+
+    function enterAppShell() {
+      document.getElementById("welcomeScreen").classList.add("hidden");
+      document.getElementById("appShell").classList.add("active");
+    }
+
+    // Giriş / Qeydiyyat tabları
+    const tabLoginBtn = document.getElementById("tabLoginBtn");
+    const tabRegisterBtn = document.getElementById("tabRegisterBtn");
+    const roleField = document.getElementById("roleField");
+    const submitAuthBtn = document.getElementById("submitAuthBtn");
+
+    tabLoginBtn.addEventListener("click", () => {
+      authMode = "login";
+      tabLoginBtn.classList.add("active");
+      tabRegisterBtn.classList.remove("active");
+      roleField.style.display = "none";
+      submitAuthBtn.textContent = "Giriş Et";
+    });
+
+    tabRegisterBtn.addEventListener("click", () => {
+      authMode = "register";
+      tabRegisterBtn.classList.add("active");
+      tabLoginBtn.classList.remove("active");
+      roleField.style.display = "flex";
+      submitAuthBtn.textContent = "Qeydiyyatı Tamamla";
+    });
+
+    document.getElementById("guestContinueBtn").addEventListener("click", () => {
+      guestEntered = true;
+      sessionStorage.setItem("smarttraffic_guest", "1");
+      enterAppShell();
+      showToast("Qonaq rejimində davam edirsiniz.");
+    });
+
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-tab").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+        btn.classList.add("active");
+        const target = document.getElementById(btn.dataset.view);
+        if (target) target.classList.add("active");
+      });
+    });
+
+    class MaxHeap {
+      constructor() { this.heap = []; }
+      push(item) {
+        this.heap.push(item);
+        let idx = this.heap.length - 1;
+        while (idx > 0) {
+          const p = Math.floor((idx - 1) / 2);
+          if (this.heap[idx].density <= this.heap[p].density) break;
+          [this.heap[idx], this.heap[p]] = [this.heap[p], this.heap[idx]];
+          idx = p;
+        }
+      }
+      peek() { return this.heap[0] || null; }
+    }
+
+    let cars = [];
+
+    function desiredCarCountForDensity(density) {
+      return Math.min(9, Math.max(1, Math.round(density / 9)));
+    }
+
+    function syncCarsWithDensity() {
+      directions.forEach((d, dirIdx) => {
+        const targetCount = desiredCarCountForDensity(d.density);
+        const dirCars = cars.filter((c) => c.dir === dirIdx);
+        if (dirCars.length < targetCount) {
+          const add = targetCount - dirCars.length;
+          for (let i = 0; i < add; i++) {
+            cars.push({
+              dir: dirIdx,
+              pos: ((dirCars.length + i) * 44 + Math.floor(Math.random() * 20)) % 340,
+              speed: 46 + Math.floor(Math.random() * 32)
+            });
+          }
+        } else if (dirCars.length > targetCount) {
+          let rem = dirCars.length - targetCount;
+          cars = cars.filter((c) => {
+            if (c.dir === dirIdx && rem > 0) { rem--; return false; }
+            return true;
+          });
+        }
+      });
+
+      const countsText = directions
+        .map((d, idx) => `${d.label}: ${cars.filter((c) => c.dir === idx).length}`)
+        .join(" · ");
+      const el = document.getElementById("visibleCarsText");
+      if (el) el.textContent = `Maşın sayı (sıxlığa görə): ${countsText}`;
+    }
+
+    let incidents = [];
+    let violations = [];
+    let followedRoads = [];
+    let popularRoads = [];
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { el.style.display = "none"; }, 3400);
+    }
+
+    function getFollowerCount(roadName) {
+      const pop = popularRoads.find((p) => p.road_name === roadName);
+      const base = pop ? Number(pop.followers_count || 0) : 0;
+      const local = followedRoads.includes(roadName) ? 1 : 0;
+      return backendOnline ? base : Math.max(base, local);
+    }
+
+    function loadFallback() {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      incidents = raw.incidents || [
+        { id: 1, author: "operator_ali", road_name: "A1 London Road", category: "Tıxac", severity: "Orta", note: "TfL canlı axın müşahidəsi aktivdir.", status: "Aktiv", confirmations: 2, created_at: "Lokal" }
+      ];
+      violations = raw.violations || [];
+      followedRoads = raw.followedRoads || [];
+    }
+
+    function saveFallback() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ incidents, violations, followedRoads }));
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+      return await res.json();
+    }
+
+    // Rəsmi Transport for London (TfL) API — hər 60 saniyədə avtomatik yenilənmə ilə
+    function applyTfLSeverityToDensity(d, severityDesc) {
+      const s = (severityDesc || "").toLowerCase();
+      if (s.includes("severe") || s.includes("closed")) {
+        d.density = Math.max(d.density, 68);
+      } else if (s.includes("serious") || s.includes("moderate")) {
+        d.density = Math.max(d.density, 44);
+      } else if (s.includes("good")) {
+        d.density = Math.min(d.density, 28);
+      }
+    }
+
+    function updateTflStatusUI() {
+      const syncText = document.getElementById("tflLastSyncText");
+      if (syncText) {
+        syncText.textContent = `https://api.tfl.gov.uk/Road/a1,a12,a20,a40 — Son yenilənmə: ${lastTflSyncStr} · Növbəti avtomatik yenilənmə: ${tflCountdown} san`;
+      }
+    }
+
+    async function fetchLiveTfLData(silent = false) {
+      const tflBadge = document.getElementById("tflBadge");
+      try {
+        const res = await fetch("https://api.tfl.gov.uk/Road/a1,a12,a20,a40", { cache: "no-store" });
+        if (!res.ok) throw new Error("TfL HTTP xətası");
+        const list = await res.json();
+
+        list.forEach((item) => {
+          const found = directions.find((d) => d.id === String(item.id || "").toLowerCase());
+          if (found) {
+            found.status = item.statusSeverityDescription || "Good";
+            found.detail = item.statusAggregation || "TfL Live Feed";
+            applyTfLSeverityToDensity(found, found.status);
+          }
+        });
+
+        lastTflSyncStr = new Date().toTimeString().slice(0, 8);
+        tflCountdown = TFL_REFRESH_SECONDS;
+        tflBadge.textContent = `TfL Canlı (${tflCountdown}s)`;
+        tflBadge.className = "pill ok";
+        updateTflStatusUI();
+
+        syncCarsWithDensity();
+        renderRoadsAndRoutes();
+        if (!silent) showToast("Rəsmi TfL API-dən canlı yol statusları yeniləndi!");
+      } catch (_) {
+        tflCountdown = TFL_REFRESH_SECONDS;
+        tflBadge.textContent = "TfL Əlçatan Deyil";
+        tflBadge.className = "pill warn";
+        const syncText = document.getElementById("tflLastSyncText");
+        if (syncText) syncText.textContent = `TfL serverinə qoşulmaq olmadı — ${tflCountdown} san sonra yenidən yoxlanacaq.`;
+        if (!silent) showToast("TfL API əlçatan olmadı.");
+      }
+    }
+
+    // Hər 1 saniyədən bir geri sayım və hər 60 saniyədə avtomatik TfL sorğusu
+    setInterval(() => {
+      tflCountdown -= 1;
+      if (tflCountdown <= 0) {
+        fetchLiveTfLData(true);
+      } else {
+        const tflBadge = document.getElementById("tflBadge");
+        if (tflBadge && tflBadge.classList.contains("ok")) {
+          tflBadge.textContent = `TfL Canlı (${tflCountdown}s)`;
+        }
+        updateTflStatusUI();
+      }
+    }, 1000);
+
+    async function syncState() {
+      try {
+        const h = await api("/api/health");
+        backendOnline = Boolean(h && h.ok);
+      } catch (_) { backendOnline = false; }
+
+      const badge = document.getElementById("dbBadge");
+      if (backendOnline) {
+        badge.textContent = "SQLite Aktiv";
+        badge.className = "pill ok";
+        const q = currentUser ? `?username=${encodeURIComponent(currentUser.username)}` : "";
+        const data = await api(`/api/state${q}`);
+        if (data && data.ok) {
+          incidents = data.incidents || [];
+          violations = data.violations || [];
+          followedRoads = data.followed_roads || [];
+          popularRoads = data.popular_roads || [];
+        }
+      } else {
+        badge.textContent = "Lokal Rejim";
+        badge.className = "pill warn";
+        loadFallback();
+      }
+
+      if (currentUser || guestEntered) {
+        enterAppShell();
+      } else {
+        showWelcomeScreen();
+      }
+
+      renderAuthUI();
+      renderRoadsAndRoutes();
+      renderIncidents();
+      renderViolations();
+      syncCarsWithDensity();
+    }
+
+    function renderAuthUI() {
+      const uBadge = document.getElementById("userBadge");
+      const openBtn = document.getElementById("openAuthBtn");
+      const outBtn = document.getElementById("logoutBtn");
+      if (currentUser) {
+        uBadge.textContent = `${currentUser.username} (${currentUser.role})`;
+        uBadge.className = "pill ok";
+        openBtn.style.display = "none";
+        outBtn.style.display = "inline-block";
+      } else {
+        uBadge.textContent = "Qonaq";
+        uBadge.className = "pill";
+        openBtn.style.display = "inline-block";
+        outBtn.style.display = "none";
+      }
+    }
+
+    function maxHeapPickIndex() {
+      const pq = new MaxHeap();
+      directions.forEach((d, idx) => pq.push({ idx, density: d.density }));
+      return pq.peek() ? pq.peek().idx : 0;
+    }
+
+    function stepAutomaticTraffic(now) {
+      if (!running) return;
+      if (now - lastAutoTrafficTime < AUTO_TRAFFIC_INTERVAL_MS) return;
+      lastAutoTrafficTime = now;
+
+      directions.forEach((d, idx) => {
+        if (idx === activeGreenIdx) {
+          const inflow = Math.floor(Math.random() * 2);
+          const outflow = Math.floor(Math.random() * 3) + 2;
+          d.density = Math.max(MIN_DENSITY, d.density + inflow - outflow);
+        } else {
+          const inflow = Math.floor(Math.random() * 3) + 1;
+          const outflow = Math.floor(Math.random() * 2);
+          d.density = Math.min(MAX_DENSITY, d.density + inflow - outflow);
+        }
+      });
+
+      syncCarsWithDensity();
+      renderRoadsAndRoutes();
+    }
+
+    function updateTrafficSignal(now) {
+      const candidate = maxHeapPickIndex();
+      const elapsed = now - lastSwitchTime;
+      const reasonEl = document.getElementById("heapReasonText");
+
+      if (
+        candidate !== activeGreenIdx &&
+        elapsed >= MIN_GREEN_MS &&
+        directions[candidate].density >= directions[activeGreenIdx].density + HYSTERESIS_GAP
+      ) {
+        activeGreenIdx = candidate;
+        lastSwitchTime = now;
+        showToast(`Yaşıl işıq ${directions[activeGreenIdx].label} (${directions[activeGreenIdx].road}) istiqamətinə keçdi.`);
+      }
+
+      document.getElementById("greenDirText").textContent =
+        `${directions[activeGreenIdx].label} — ${directions[activeGreenIdx].road} (${directions[activeGreenIdx].density})`;
+
+      if (reasonEl) {
+        const summary = directions.map((d) => `${d.label}:${d.density}`).join(" | ");
+        const waitSec = Math.max(0, (MIN_GREEN_MS - elapsed) / 1000).toFixed(1);
+        reasonEl.textContent = candidate === activeGreenIdx
+          ? `Heap top: ${directions[candidate].label} (${summary})`
+          : `Namizəd: ${directions[candidate].label} (${directions[candidate].density}) · Qalan vaxt: ${waitSec}s · Fərq: +${HYSTERESIS_GAP}`;
+      }
+    }
+
+    function calculatePenaltyBySpeed(speedKmh) {
+      const over = Math.max(0, speedKmh - SPEED_LIMIT);
+      if (over > 40) return { fine: 150, points: 5 };
+      if (over > 20) return { fine: 100, points: 4 };
+      return { fine: 60, points: 2 };
+    }
+
+    async function recordViolation(plate, roadName, violationType, speedKmh, fineAzn, points) {
+      const item = {
+        plate, road_name: roadName, violation_type: violationType,
+        speed_kmh: speedKmh, fine_azn: fineAzn, points,
+        reported_by: currentUser ? currentUser.username : "Simulyasiya",
+        created_date: new Date().toISOString().slice(0, 10),
+        created_time: new Date().toTimeString().slice(0, 8)
+      };
+
+      if (backendOnline) {
+        try {
+          const res = await api("/api/violations", { method: "POST", body: JSON.stringify(item) });
+          if (res.ok && res.violation) {
+            violations.unshift(res.violation);
+            renderViolations();
+            return;
+          }
+        } catch (_) {}
+      }
+
+      violations.unshift(item);
+      saveFallback();
+      renderViolations();
+    }
+
+    function renderViolations() {
+      const body = document.getElementById("violationsBody");
+      body.innerHTML = "";
+      let totalFine = 0;
+
+      violations.slice(0, 20).forEach((v) => {
+        totalFine += Number(v.fine_azn || 0);
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${v.plate}</strong></td>
+          <td>${v.road_name}</td>
+          <td>${v.violation_type}</td>
+          <td>${v.speed_kmh} km/s</td>
+          <td>${v.fine_azn} AZN / ${v.points} bal</td>
+          <td>${v.created_time || ""}</td>
+        `;
+        body.appendChild(tr);
+      });
+
+      document.getElementById("violationSummaryText").textContent = `${totalFine} AZN (${violations.length} qeyd)`;
+    }
+
+    function renderRoadsAndRoutes() {
+      const container = document.getElementById("roadsContainer");
+      const compareBox = document.getElementById("routeCompareBox");
+      container.innerHTML = "";
+      compareBox.innerHTML = "";
+
+      directions.forEach((d) => {
+        const isFollowed = followedRoads.includes(d.road);
+        const popCount = getFollowerCount(d.road);
+        const carCount = desiredCarCountForDensity(d.density);
+
+        const row = document.createElement("div");
+        row.className = "list-row";
+        row.innerHTML = `
+          <div>
+            <strong>${d.road}</strong> <span style="color:var(--green); font-size:0.82rem; font-weight:600;">[TfL: ${d.status}]</span><br/>
+            <span style="font-size:0.8rem; color:var(--muted);">İstiqamət: ${d.label} · Sıxlıq: ${d.density} · Maşın: ${carCount} · İzləyən: ${popCount}</span>
+          </div>
+          <button data-road="${d.road}" class="${isFollowed ? "btn-green" : ""}">${isFollowed ? "İzlənir ✓" : "İzlə"}</button>
+        `;
+        row.querySelector("button").addEventListener("click", () => handleFollow(d.road));
+        container.appendChild(row);
+
+        const estMin = Math.max(4, Math.round(6 + d.density * 0.35));
+        const comp = document.createElement("div");
+        comp.className = "list-row";
+        comp.innerHTML = `
+          <div>
+            <strong>${d.road}</strong> (${d.label})<br/>
+            <span style="font-size:0.78rem; color:var(--muted);">Rəsmi status: ${d.status}</span>
+          </div>
+          <div style="font-size:0.9rem; font-weight:700; color:${estMin > 14 ? "var(--red)" : "var(--green)"};">~${estMin} dəq</div>
+        `;
+        compareBox.appendChild(comp);
+      });
+    }
+
+    async function handleFollow(roadName) {
+      if (!currentUser) {
+        showToast("Yolu izləmək üçün əvvəlcə hesabla Giriş et.");
+        return;
+      }
+      if (backendOnline) {
+        try {
+          const res = await api("/api/follow", {
+            method: "POST",
+            body: JSON.stringify({ username: currentUser.username, road_name: roadName })
+          });
+          if (res.ok) {
+            followedRoads = res.followed_roads || [];
+            await syncState();
+            showToast(res.following ? `${roadName} izləməyə alındı` : `${roadName} izləmədən çıxarıldı`);
+            return;
+          }
+        } catch (_) {}
+      }
+
+      const nowFollowing = !followedRoads.includes(roadName);
+      followedRoads = nowFollowing ? [...followedRoads, roadName] : followedRoads.filter((r) => r !== roadName);
+      saveFallback();
+      renderRoadsAndRoutes();
+      renderIncidents();
+      showToast(nowFollowing ? `${roadName} izləməyə alındı` : `${roadName} izləmədən çıxarıldı`);
+    }
+
+    function renderIncidents() {
+      const list = document.getElementById("incidentsList");
+      list.innerHTML = "";
+      if (!incidents.length) {
+        list.innerHTML = `<div class="panel" style="color:var(--muted);">Hələ hadisə yoxdur.</div>`;
+        return;
+      }
+
+      incidents.forEach((inc) => {
+        const isResolved = inc.status === "Həll olundu";
+        const isWatched = followedRoads.includes(inc.road_name);
+        const div = document.createElement("div");
+        div.className = `incident-item ${isWatched ? "followed-road" : ""}`;
+        div.innerHTML = `
+          <div class="incident-head">
+            <div>
+              <span class="tag">${inc.category}</span>
+              <span class="tag ${isResolved ? "done" : ""}">${inc.status}</span>
+              ${isWatched ? `<span class="tag watch">İzlənən Yol</span>` : ""}
+              <strong>${inc.road_name}</strong>
+            </div>
+            <span style="color:var(--muted); font-size:0.8rem;">@${inc.author} · ${inc.severity}</span>
+          </div>
+          <p style="font-size:0.9rem; margin-bottom:10px;">${inc.note}</p>
+          <div style="display:flex; gap:8px;">
+            <button data-confirm="${inc.id}">Təsdiqlə (${inc.confirmations || 1})</button>
+            ${!isResolved ? `<button data-resolve="${inc.id}">Həll olundu</button>` : ""}
+          </div>
+        `;
+        const cBtn = div.querySelector("[data-confirm]");
+        if (cBtn) cBtn.addEventListener("click", () => confirmIncident(inc.id));
+        const rBtn = div.querySelector("[data-resolve]");
+        if (rBtn) rBtn.addEventListener("click", () => resolveIncident(inc.id));
+        list.appendChild(div);
+      });
+    }
+
+    async function confirmIncident(id) {
+      if (backendOnline) {
+        try { await api(`/api/incidents/${id}/confirm`, { method: "POST" }); await syncState(); return; } catch (_) {}
+      }
+      const t = incidents.find((x) => x.id === id);
+      if (t) t.confirmations = (t.confirmations || 1) + 1;
+      saveFallback();
+      renderIncidents();
+    }
+
+    async function resolveIncident(id) {
+      if (backendOnline) {
+        try { await api(`/api/incidents/${id}/resolve`, { method: "POST" }); await syncState(); return; } catch (_) {}
+      }
+      const t = incidents.find((x) => x.id === id);
+      if (t) t.status = "Həll olundu";
+      saveFallback();
+      renderIncidents();
+    }
+
+    document.getElementById("postIncidentBtn").addEventListener("click", async () => {
+      if (!currentUser) {
+        showToast("Hadisə yazmaq üçün əvvəlcə hesabla Giriş et.");
+        return;
+      }
+      const road_name = document.getElementById("incRoad").value;
+      const category = document.getElementById("incCategory").value;
+      const severity = document.getElementById("incSeverity").value;
+      const note = document.getElementById("incNote").value.trim();
+      if (note.length < 3) {
+        showToast("Ən az 3 simvolluq qeyd yaz.");
+        return;
+      }
+
+      const isWatched = followedRoads.includes(road_name);
+
+      if (backendOnline) {
+        try {
+          const res = await api("/api/incidents", {
+            method: "POST",
+            body: JSON.stringify({ author: currentUser.username, road_name, category, severity, note })
+          });
+          if (res.ok) {
+            document.getElementById("incNote").value = "";
+            await syncState();
+            showToast(isWatched
+              ? `Bildiriş: İzlədiyin ${road_name} yolunda ${category} qeyd edildi.`
+              : "Hadisə əlavə edildi.");
+            return;
+          }
+        } catch (_) {}
+      }
+
+      incidents.unshift({
+        id: Date.now(), author: currentUser.username, road_name, category, severity,
+        note, status: "Aktiv", confirmations: 1, created_at: "İndi"
+      });
+      saveFallback();
+      document.getElementById("incNote").value = "";
+      renderIncidents();
+      showToast(isWatched
+        ? `Bildiriş: İzlədiyin ${road_name} yolunda ${category} qeyd edildi.`
+        : "Hadisə əlavə edildi.");
+    });
+
+    // Giriş / Qeydiyyat təsdiqi
+    submitAuthBtn.addEventListener("click", async () => {
+      const username = document.getElementById("authUsername").value.trim();
+      const password = document.getElementById("authPassword").value.trim();
+      const role = document.getElementById("authRole").value;
+
+      if (backendOnline) {
+        try {
+          const res = await api("/api/auth", { method: "POST", body: JSON.stringify({ mode: authMode, username, password, role }) });
+          if (!res.ok) { showToast(res.error || "Xəta baş verdi."); return; }
+          currentUser = res.user;
+          localStorage.setItem("smarttraffic_user", JSON.stringify(currentUser));
+          enterAppShell();
+          await syncState();
+          showToast(res.message || "Daxil oldunuz.");
+          return;
+        } catch (_) {}
+      }
+
+      if (username.length < 2) { showToast("İstifadəçi adını yaz."); return; }
+      currentUser = { username, role };
+      localStorage.setItem("smarttraffic_user", JSON.stringify(currentUser));
+      enterAppShell();
+      await syncState();
+      showToast(`Xoş gəldin, ${username}`);
+    });
+
+    document.getElementById("openAuthBtn").addEventListener("click", () => {
+      showWelcomeScreen();
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      currentUser = null;
+      guestEntered = false;
+      localStorage.removeItem("smarttraffic_user");
+      sessionStorage.removeItem("smarttraffic_guest");
+      followedRoads = [];
+      renderAuthUI();
+      showWelcomeScreen();
+      showToast("Çıxış edildi.");
+    });
+
+    // Simulyasiya və Canlı TfL düymələri
+    document.getElementById("toggleSimBtn").addEventListener("click", (e) => {
+      running = !running;
+      e.target.textContent = running ? "Dayandır" : "Davam Et";
+      e.target.className = running ? "btn-green" : "btn-primary";
+    });
+
+    document.getElementById("addDensityBtn").addEventListener("click", () => {
+      const idx = Number(document.getElementById("targetDirSelect").value);
+      directions[idx].density = Math.min(MAX_DENSITY, directions[idx].density + 15);
+      syncCarsWithDensity();
+      renderRoadsAndRoutes();
+      showToast(`${directions[idx].road} sıxlığı +15 artırıldı`);
+    });
+
+    document.getElementById("triggerRadarBtn").addEventListener("click", async () => {
+      const plates = ["10-AA-701", "77-MZ-418", "99-BX-209", "50-KL-884"];
+      const plate = plates[Math.floor(Math.random() * plates.length)];
+      const road = directions[activeGreenIdx].road;
+      const speed = 72 + Math.floor(Math.random() * 38);
+      const { fine, points } = calculatePenaltyBySpeed(speed);
+      await recordViolation(plate, road, "Sürət həddi aşımı", speed, fine, points);
+      showToast(`Radar qeydi: ${plate} (${speed} km/s · ${fine} AZN)`);
+    });
+
+    document.getElementById("refreshTflBtn").addEventListener("click", () => fetchLiveTfLData(false));
+    document.getElementById("refreshTflBtn2").addEventListener("click", () => fetchLiveTfLData(false));
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      const header = ["Nomre", "Yol", "Pozuntu", "Suret_kmh", "Cerime_AZN", "Bal", "Tarix", "Saat"];
+      const rows = violations.map((v) => [v.plate, v.road_name, v.violation_type, v.speed_kmh, v.fine_azn, v.points, v.created_date || "", v.created_time || ""]);
+      const csv = "\uFEFF" + [header, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "smarttraffic_radar.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    const canvas = document.getElementById("simCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function drawFrame(now) {
+      stepAutomaticTraffic(now);
+      updateTrafficSignal(now);
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+
+      ctx.fillStyle = "#222b38";
+      ctx.fillRect(cx - 56, 0, 112, canvas.height);
+      ctx.fillRect(0, cy - 56, canvas.width, 112);
+
+      ctx.fillStyle = "#171d26";
+      ctx.fillRect(cx - 56, cy - 56, 112, 112);
+
+      const lightCoords = [
+        { x: cx - 78, y: cy - 78, idx: 0, tx: cx - 155, ty: 26 },
+        { x: cx + 66, y: cy - 78, idx: 1, tx: canvas.width - 175, ty: cy - 70 },
+        { x: cx + 66, y: cy + 66, idx: 2, tx: cx + 70, ty: canvas.height - 16 },
+        { x: cx - 78, y: cy + 66, idx: 3, tx: 18, ty: cy + 80 }
+      ];
+
+      ctx.font = "600 12px 'Segoe UI', sans-serif";
+      lightCoords.forEach((l) => {
+        const isGreen = l.idx === activeGreenIdx;
+        ctx.beginPath();
+        ctx.arc(l.x + 6, l.y + 6, 8, 0, Math.PI * 2);
+        ctx.fillStyle = isGreen ? "#3dd68c" : "#ff6b7a";
+        ctx.fill();
+
+        const d = directions[l.idx];
+        ctx.fillStyle = isGreen ? "#3dd68c" : "#e6edf3";
+        ctx.fillText(`${d.label}: ${d.density}`, l.tx, l.ty);
+      });
+
+      cars.forEach((car) => {
+        const isGreen = car.dir === activeGreenIdx;
+        if (running) {
+          const targetSpeed = isGreen ? Math.min(78, car.speed + 0.2) : Math.max(0, car.speed - 0.5);
+          car.speed = targetSpeed;
+          car.pos = (car.pos + car.speed * 0.032) % 340;
+        }
+
+        let x = cx, y = cy;
+        if (car.dir === 0) { x = cx - 22; y = car.pos; }
+        if (car.dir === 1) { x = canvas.width - car.pos; y = cy - 22; }
+        if (car.dir === 2) { x = cx + 22; y = canvas.height - car.pos; }
+        if (car.dir === 3) { x = car.pos; y = cy + 22; }
+
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.fillStyle = car.speed > SPEED_LIMIT ? "#ff6b7a" : "#4da3ff";
+        ctx.fill();
+      });
+
+      requestAnimationFrame(drawFrame);
+    }
+
+    syncState().then(() => fetchLiveTfLData(true));
+    requestAnimationFrame(drawFrame);
+  </script>
+</body>
+</html>
