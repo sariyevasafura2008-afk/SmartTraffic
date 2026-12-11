@@ -452,7 +452,7 @@
           <circle cx="31.5" cy="12" r="2.8" fill="#3dd68c"/>
         </svg>
         <h1>SmartTraffic</h1>
-        <p>Xoş gəlmisiniz. Ağıllı kəsişmə, canlı TfL yol API və icma platforması.</p>
+        <p>Xoş gəlmisiniz. Ağıllı kəsişmə, canlı TfL yol API və ortaq icma bazası.</p>
       </div>
 
       <div class="auth-switch">
@@ -504,7 +504,7 @@
           </svg>
           <div>
             <div class="brand-name">SmartTraffic</div>
-            <div class="brand-sub">Kəsişmə · Canlı TfL API · İcma</div>
+            <div class="brand-sub">Kəsişmə · Canlı TfL API · Ortaq Firestore</div>
           </div>
         </div>
 
@@ -517,7 +517,7 @@
 
         <div class="auth-area">
           <span id="tflBadge" class="pill warn">TfL Yüklənir...</span>
-          <span id="dbBadge" class="pill warn">Yoxlanır...</span>
+          <span id="dbBadge" class="pill warn">Firestore Bağlanır...</span>
           <span id="userBadge" class="pill">Qonaq</span>
           <button id="openAuthBtn" class="btn-primary">Giriş</button>
           <button id="logoutBtn" style="display:none;">Çıxış</button>
@@ -531,7 +531,7 @@
         <div class="page-head">
           <div>
             <h1>Canlı Kəsişmə Simulyasiyası</h1>
-            <p>Max-Heap ən sıx istiqaməti seçir; Transport for London (TfL) rəsmi API-sindən gələn real yol statusu hər 60 saniyədə avtomatik yenilənir.</p>
+            <p>Max-Heap ən sıx istiqaməti seçir; Transport for London (TfL) API-si hər 60 saniyədə yenilənir, hadisə və radar qeydləri ortaq bazada saxlanır.</p>
           </div>
         </div>
 
@@ -598,7 +598,7 @@
         <div class="page-head">
           <div>
             <h1>Radar Pozuntuları Protokolu</h1>
-            <p>Sürət limiti 60 km/s-dir. Pozuntu qeydlərini CSV formatında ixrac edə bilərsən.</p>
+            <p>Sürət limiti 60 km/s-dir. Qeydlər ortaq bazada saxlanır və CSV formatında ixrac edilə bilər.</p>
           </div>
           <button id="exportCsvBtn" class="btn-amber">CSV İxrac Et</button>
         </div>
@@ -624,8 +624,8 @@
       <section id="communityView" class="view">
         <div class="page-head">
           <div>
-            <h1>Ortaq Yol Hadisələri və Rəylər</h1>
-            <p>Yoldakı tıxac, təmir və ya maneə barədə məlumat paylaş və icma qeydlərini təsdiqlə.</p>
+            <h1>Ortaq Yol Hadisələri və Şərhlər</h1>
+            <p>Yoldakı tıxac, təmir və ya maneə barədə şərh/hadisə yaz — bütün istifadəçilərdə canlı görünəcək.</p>
           </div>
         </div>
 
@@ -649,7 +649,7 @@
               <option value="Yüksək">Yüksək</option>
             </select>
           </div>
-          <textarea id="incNote" placeholder="Yoldakı vəziyyət barədə qısa rəy və ya hadisə qeydi yaz..."></textarea>
+          <textarea id="incNote" placeholder="Yoldakı vəziyyət barədə şərh və ya hadisə qeydi yaz..."></textarea>
           <button id="postIncidentBtn" class="btn-primary">Göndər</button>
         </div>
 
@@ -660,12 +660,40 @@
 
   <div id="toast" class="toast"></div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      setDoc,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      query,
+      orderBy,
+      increment
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyA2rNU0FLDZ5Tu35_9ul6sXl7w_2zjef10",
+      authDomain: "smarttraffic-5eb44.firebaseapp.com",
+      projectId: "smarttraffic-5eb44",
+      storageBucket: "smarttraffic-5eb44.firebasestorage.app",
+      messagingSenderId: "287205359505",
+      appId: "1:287205359505:web:8b2f3be2465696d5d8e430",
+      measurementId: "G-QH0ZSQ93BX"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
     const SPEED_LIMIT = 60;
-    const STORAGE_KEY = "smarttraffic_tfl_v1";
+    const STORAGE_KEY = "smarttraffic_tfl_fallback_v1";
     const TFL_REFRESH_SECONDS = 60;
 
-    let backendOnline = false;
+    let cloudOnline = false;
     let currentUser = JSON.parse(localStorage.getItem("smarttraffic_user") || "null");
     let guestEntered = sessionStorage.getItem("smarttraffic_guest") === "1";
     let authMode = "login";
@@ -690,6 +718,11 @@
     let lastAutoTrafficTime = performance.now();
     const AUTO_TRAFFIC_INTERVAL_MS = 2500;
 
+    let incidents = [];
+    let violations = [];
+    let followedRoads = [];
+    let allRoadFollows = [];
+
     function showWelcomeScreen() {
       document.getElementById("welcomeScreen").classList.remove("hidden");
       document.getElementById("appShell").classList.remove("active");
@@ -700,7 +733,6 @@
       document.getElementById("appShell").classList.add("active");
     }
 
-    // Giriş / Qeydiyyat tabları
     const tabLoginBtn = document.getElementById("tabLoginBtn");
     const tabRegisterBtn = document.getElementById("tabRegisterBtn");
     const roleField = document.getElementById("roleField");
@@ -789,11 +821,6 @@
       if (el) el.textContent = `Maşın sayı (sıxlığa görə): ${countsText}`;
     }
 
-    let incidents = [];
-    let violations = [];
-    let followedRoads = [];
-    let popularRoads = [];
-
     function showToast(msg) {
       const el = document.getElementById("toast");
       el.textContent = msg;
@@ -803,31 +830,86 @@
     }
 
     function getFollowerCount(roadName) {
-      const pop = popularRoads.find((p) => p.road_name === roadName);
-      const base = pop ? Number(pop.followers_count || 0) : 0;
-      const local = followedRoads.includes(roadName) ? 1 : 0;
-      return backendOnline ? base : Math.max(base, local);
+      return allRoadFollows.filter((f) => f.road_name === roadName).length;
+    }
+
+    function recomputeUserFollows() {
+      if (!currentUser) {
+        followedRoads = [];
+      } else {
+        followedRoads = allRoadFollows
+          .filter((f) => f.username === currentUser.username)
+          .map((f) => f.road_name);
+      }
     }
 
     function loadFallback() {
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      incidents = raw.incidents || [
-        { id: 1, author: "operator_ali", road_name: "A1 London Road", category: "Tıxac", severity: "Orta", note: "TfL canlı axın müşahidəsi aktivdir.", status: "Aktiv", confirmations: 2, created_at: "Lokal" }
-      ];
+      incidents = raw.incidents || [];
       violations = raw.violations || [];
-      followedRoads = raw.followedRoads || [];
+      allRoadFollows = raw.allRoadFollows || [];
+      recomputeUserFollows();
     }
 
     function saveFallback() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ incidents, violations, followedRoads }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ incidents, violations, allRoadFollows }));
     }
 
-    async function api(path, options = {}) {
-      const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
-      return await res.json();
+    function setDbBadge(online) {
+      cloudOnline = online;
+      const badge = document.getElementById("dbBadge");
+      if (online) {
+        badge.textContent = "Firestore Canlı";
+        badge.className = "pill ok";
+      } else {
+        badge.textContent = "Lokal Ehtiyat";
+        badge.className = "pill warn";
+      }
     }
 
-    // Rəsmi Transport for London (TfL) API — hər 60 saniyədə avtomatik yenilənmə ilə
+    function startRealtimeListeners() {
+      onSnapshot(
+        query(collection(db, "incidents"), orderBy("created_ts", "desc")),
+        (snap) => {
+          setDbBadge(true);
+          incidents = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          renderIncidents();
+        },
+        () => {
+          setDbBadge(false);
+          loadFallback();
+          renderIncidents();
+        }
+      );
+
+      onSnapshot(
+        query(collection(db, "violations"), orderBy("created_ts", "desc")),
+        (snap) => {
+          setDbBadge(true);
+          violations = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          renderViolations();
+        },
+        () => {
+          setDbBadge(false);
+          loadFallback();
+          renderViolations();
+        }
+      );
+
+      onSnapshot(
+        collection(db, "road_follows"),
+        (snap) => {
+          setDbBadge(true);
+          allRoadFollows = snap.docs.map((d) => ({ docId: d.id, ...d.data() }));
+          recomputeUserFollows();
+          renderRoadsAndRoutes();
+          renderIncidents();
+        },
+        () => {}
+      );
+    }
+
+    // Rəsmi TfL API — hər 60 saniyədə avtomatik yenilənmə
     function applyTfLSeverityToDensity(d, severityDesc) {
       const s = (severityDesc || "").toLowerCase();
       if (s.includes("severe") || s.includes("closed")) {
@@ -881,7 +963,6 @@
       }
     }
 
-    // Hər 1 saniyədən bir geri sayım və hər 60 saniyədə avtomatik TfL sorğusu
     setInterval(() => {
       tflCountdown -= 1;
       if (tflCountdown <= 0) {
@@ -894,43 +975,6 @@
         updateTflStatusUI();
       }
     }, 1000);
-
-    async function syncState() {
-      try {
-        const h = await api("/api/health");
-        backendOnline = Boolean(h && h.ok);
-      } catch (_) { backendOnline = false; }
-
-      const badge = document.getElementById("dbBadge");
-      if (backendOnline) {
-        badge.textContent = "SQLite Aktiv";
-        badge.className = "pill ok";
-        const q = currentUser ? `?username=${encodeURIComponent(currentUser.username)}` : "";
-        const data = await api(`/api/state${q}`);
-        if (data && data.ok) {
-          incidents = data.incidents || [];
-          violations = data.violations || [];
-          followedRoads = data.followed_roads || [];
-          popularRoads = data.popular_roads || [];
-        }
-      } else {
-        badge.textContent = "Lokal Rejim";
-        badge.className = "pill warn";
-        loadFallback();
-      }
-
-      if (currentUser || guestEntered) {
-        enterAppShell();
-      } else {
-        showWelcomeScreen();
-      }
-
-      renderAuthUI();
-      renderRoadsAndRoutes();
-      renderIncidents();
-      renderViolations();
-      syncCarsWithDensity();
-    }
 
     function renderAuthUI() {
       const uBadge = document.getElementById("userBadge");
@@ -1011,28 +1055,29 @@
     }
 
     async function recordViolation(plate, roadName, violationType, speedKmh, fineAzn, points) {
+      const now = new Date();
       const item = {
-        plate, road_name: roadName, violation_type: violationType,
-        speed_kmh: speedKmh, fine_azn: fineAzn, points,
+        plate,
+        road_name: roadName,
+        violation_type: violationType,
+        speed_kmh: speedKmh,
+        fine_azn: fineAzn,
+        points,
         reported_by: currentUser ? currentUser.username : "Simulyasiya",
-        created_date: new Date().toISOString().slice(0, 10),
-        created_time: new Date().toTimeString().slice(0, 8)
+        created_date: now.toISOString().slice(0, 10),
+        created_time: now.toTimeString().slice(0, 8),
+        created_ts: Date.now()
       };
 
-      if (backendOnline) {
-        try {
-          const res = await api("/api/violations", { method: "POST", body: JSON.stringify(item) });
-          if (res.ok && res.violation) {
-            violations.unshift(res.violation);
-            renderViolations();
-            return;
-          }
-        } catch (_) {}
+      try {
+        await addDoc(collection(db, "violations"), item);
+        setDbBadge(true);
+      } catch (_) {
+        setDbBadge(false);
+        violations.unshift(item);
+        saveFallback();
+        renderViolations();
       }
-
-      violations.unshift(item);
-      saveFallback();
-      renderViolations();
     }
 
     function renderViolations() {
@@ -1040,7 +1085,7 @@
       body.innerHTML = "";
       let totalFine = 0;
 
-      violations.slice(0, 20).forEach((v) => {
+      violations.slice(0, 25).forEach((v) => {
         totalFine += Number(v.fine_azn || 0);
         const tr = document.createElement("tr");
         tr.innerHTML = `
@@ -1099,34 +1144,39 @@
         showToast("Yolu izləmək üçün əvvəlcə hesabla Giriş et.");
         return;
       }
-      if (backendOnline) {
-        try {
-          const res = await api("/api/follow", {
-            method: "POST",
-            body: JSON.stringify({ username: currentUser.username, road_name: roadName })
-          });
-          if (res.ok) {
-            followedRoads = res.followed_roads || [];
-            await syncState();
-            showToast(res.following ? `${roadName} izləməyə alındı` : `${roadName} izləmədən çıxarıldı`);
-            return;
-          }
-        } catch (_) {}
-      }
 
-      const nowFollowing = !followedRoads.includes(roadName);
-      followedRoads = nowFollowing ? [...followedRoads, roadName] : followedRoads.filter((r) => r !== roadName);
-      saveFallback();
-      renderRoadsAndRoutes();
-      renderIncidents();
-      showToast(nowFollowing ? `${roadName} izləməyə alındı` : `${roadName} izləmədən çıxarıldı`);
+      const existing = allRoadFollows.find(
+        (f) => f.username === currentUser.username && f.road_name === roadName
+      );
+
+      try {
+        if (existing && existing.docId) {
+          await deleteDoc(doc(db, "road_follows", existing.docId));
+          showToast(`${roadName} izləmədən çıxarıldı`);
+        } else {
+          await addDoc(collection(db, "road_follows"), {
+            username: currentUser.username,
+            road_name: roadName,
+            created_ts: Date.now()
+          });
+          showToast(`${roadName} izləməyə alındı`);
+        }
+        setDbBadge(true);
+      } catch (_) {
+        setDbBadge(false);
+        const nowFollowing = !followedRoads.includes(roadName);
+        followedRoads = nowFollowing ? [...followedRoads, roadName] : followedRoads.filter((r) => r !== roadName);
+        saveFallback();
+        renderRoadsAndRoutes();
+        renderIncidents();
+      }
     }
 
     function renderIncidents() {
       const list = document.getElementById("incidentsList");
       list.innerHTML = "";
       if (!incidents.length) {
-        list.innerHTML = `<div class="panel" style="color:var(--muted);">Hələ hadisə yoxdur.</div>`;
+        list.innerHTML = `<div class="panel" style="color:var(--muted);">Hələ hadisə və ya şərh yoxdur. İlk qeydi sən yaz!</div>`;
         return;
       }
 
@@ -1143,7 +1193,7 @@
               ${isWatched ? `<span class="tag watch">İzlənən Yol</span>` : ""}
               <strong>${inc.road_name}</strong>
             </div>
-            <span style="color:var(--muted); font-size:0.8rem;">@${inc.author} · ${inc.severity}</span>
+            <span style="color:var(--muted); font-size:0.8rem;">@${inc.author} · ${inc.severity} · ${inc.created_time || ""}</span>
           </div>
           <p style="font-size:0.9rem; margin-bottom:10px;">${inc.note}</p>
           <div style="display:flex; gap:8px;">
@@ -1160,94 +1210,106 @@
     }
 
     async function confirmIncident(id) {
-      if (backendOnline) {
-        try { await api(`/api/incidents/${id}/confirm`, { method: "POST" }); await syncState(); return; } catch (_) {}
+      try {
+        await updateDoc(doc(db, "incidents", String(id)), {
+          confirmations: increment(1)
+        });
+        setDbBadge(true);
+      } catch (_) {
+        const t = incidents.find((x) => x.id === id);
+        if (t) t.confirmations = (t.confirmations || 1) + 1;
+        saveFallback();
+        renderIncidents();
       }
-      const t = incidents.find((x) => x.id === id);
-      if (t) t.confirmations = (t.confirmations || 1) + 1;
-      saveFallback();
-      renderIncidents();
     }
 
     async function resolveIncident(id) {
-      if (backendOnline) {
-        try { await api(`/api/incidents/${id}/resolve`, { method: "POST" }); await syncState(); return; } catch (_) {}
+      try {
+        await updateDoc(doc(db, "incidents", String(id)), {
+          status: "Həll olundu"
+        });
+        setDbBadge(true);
+      } catch (_) {
+        const t = incidents.find((x) => x.id === id);
+        if (t) t.status = "Həll olundu";
+        saveFallback();
+        renderIncidents();
       }
-      const t = incidents.find((x) => x.id === id);
-      if (t) t.status = "Həll olundu";
-      saveFallback();
-      renderIncidents();
     }
 
     document.getElementById("postIncidentBtn").addEventListener("click", async () => {
       if (!currentUser) {
-        showToast("Hadisə yazmaq üçün əvvəlcə hesabla Giriş et.");
+        showToast("Hadisə və ya şərh yazmaq üçün əvvəlcə hesabla Giriş et.");
         return;
       }
       const road_name = document.getElementById("incRoad").value;
       const category = document.getElementById("incCategory").value;
       const severity = document.getElementById("incSeverity").value;
       const note = document.getElementById("incNote").value.trim();
-      if (note.length < 3) {
-        showToast("Ən az 3 simvolluq qeyd yaz.");
+      if (note.length < 2) {
+        showToast("Ən az 2 simvolluq qeyd/şərh yaz.");
         return;
       }
 
       const isWatched = followedRoads.includes(road_name);
+      const newDoc = {
+        author: currentUser.username,
+        role: currentUser.role || "Sürücü",
+        road_name,
+        category,
+        severity,
+        note,
+        status: "Aktiv",
+        confirmations: 1,
+        created_time: new Date().toTimeString().slice(0, 5),
+        created_ts: Date.now()
+      };
 
-      if (backendOnline) {
-        try {
-          const res = await api("/api/incidents", {
-            method: "POST",
-            body: JSON.stringify({ author: currentUser.username, road_name, category, severity, note })
-          });
-          if (res.ok) {
-            document.getElementById("incNote").value = "";
-            await syncState();
-            showToast(isWatched
-              ? `Bildiriş: İzlədiyin ${road_name} yolunda ${category} qeyd edildi.`
-              : "Hadisə əlavə edildi.");
-            return;
-          }
-        } catch (_) {}
+      try {
+        await addDoc(collection(db, "incidents"), newDoc);
+        setDbBadge(true);
+        document.getElementById("incNote").value = "";
+        showToast(isWatched
+          ? `Canlı bazaya yazıldı · İzlədiyin ${road_name} yolunda yeni qeyd var!`
+          : "Hadisə/şərh real ortaq bazaya göndərildi!");
+      } catch (_) {
+        setDbBadge(false);
+        incidents.unshift({ id: Date.now(), ...newDoc });
+        saveFallback();
+        document.getElementById("incNote").value = "";
+        renderIncidents();
+        showToast("Lokal ehtiyatda saxlandı (Firestore qaydalarını yoxlayın).");
       }
-
-      incidents.unshift({
-        id: Date.now(), author: currentUser.username, road_name, category, severity,
-        note, status: "Aktiv", confirmations: 1, created_at: "İndi"
-      });
-      saveFallback();
-      document.getElementById("incNote").value = "";
-      renderIncidents();
-      showToast(isWatched
-        ? `Bildiriş: İzlədiyin ${road_name} yolunda ${category} qeyd edildi.`
-        : "Hadisə əlavə edildi.");
     });
 
-    // Giriş / Qeydiyyat təsdiqi
     submitAuthBtn.addEventListener("click", async () => {
       const username = document.getElementById("authUsername").value.trim();
       const password = document.getElementById("authPassword").value.trim();
       const role = document.getElementById("authRole").value;
 
-      if (backendOnline) {
-        try {
-          const res = await api("/api/auth", { method: "POST", body: JSON.stringify({ mode: authMode, username, password, role }) });
-          if (!res.ok) { showToast(res.error || "Xəta baş verdi."); return; }
-          currentUser = res.user;
-          localStorage.setItem("smarttraffic_user", JSON.stringify(currentUser));
-          enterAppShell();
-          await syncState();
-          showToast(res.message || "Daxil oldunuz.");
-          return;
-        } catch (_) {}
+      if (username.length < 2) {
+        showToast("İstifadəçi adını yaz.");
+        return;
       }
 
-      if (username.length < 2) { showToast("İstifadəçi adını yaz."); return; }
       currentUser = { username, role };
       localStorage.setItem("smarttraffic_user", JSON.stringify(currentUser));
+
+      try {
+        await setDoc(doc(db, "users", username.toLowerCase()), {
+          username,
+          role,
+          mode: authMode,
+          last_login: Date.now()
+        }, { merge: true });
+        setDbBadge(true);
+      } catch (_) {}
+
+      recomputeUserFollows();
       enterAppShell();
-      await syncState();
+      renderAuthUI();
+      renderRoadsAndRoutes();
+      renderIncidents();
       showToast(`Xoş gəldin, ${username}`);
     });
 
@@ -1262,11 +1324,12 @@
       sessionStorage.removeItem("smarttraffic_guest");
       followedRoads = [];
       renderAuthUI();
+      renderRoadsAndRoutes();
+      renderIncidents();
       showWelcomeScreen();
       showToast("Çıxış edildi.");
     });
 
-    // Simulyasiya və Canlı TfL düymələri
     document.getElementById("toggleSimBtn").addEventListener("click", (e) => {
       running = !running;
       e.target.textContent = running ? "Dayandır" : "Davam Et";
@@ -1288,7 +1351,7 @@
       const speed = 72 + Math.floor(Math.random() * 38);
       const { fine, points } = calculatePenaltyBySpeed(speed);
       await recordViolation(plate, road, "Sürət həddi aşımı", speed, fine, points);
-      showToast(`Radar qeydi: ${plate} (${speed} km/s · ${fine} AZN)`);
+      showToast(`Radar qeydi bazaya düşdü: ${plate} (${speed} km/s · ${fine} AZN)`);
     });
 
     document.getElementById("refreshTflBtn").addEventListener("click", () => fetchLiveTfLData(false));
@@ -1368,7 +1431,19 @@
       requestAnimationFrame(drawFrame);
     }
 
-    syncState().then(() => fetchLiveTfLData(true));
+    if (currentUser || guestEntered) {
+      enterAppShell();
+    } else {
+      showWelcomeScreen();
+    }
+
+    renderAuthUI();
+    renderRoadsAndRoutes();
+    renderIncidents();
+    renderViolations();
+    syncCarsWithDensity();
+    startRealtimeListeners();
+    fetchLiveTfLData(true);
     requestAnimationFrame(drawFrame);
   </script>
 </body>
