@@ -649,7 +649,7 @@
               <option value="Yüksək">Yüksək</option>
             </select>
           </div>
-          <textarea id="incNote" placeholder="Yoldakı vəziyyət barədə şərh və ya hadisə qeydi yaz..."></textarea>
+          <textarea id="incNote" placeholder="Yoldakı vəziyyət barədə şərh və ya hadisə qeydi yaz (mətn yazmasan da göndərə bilərsən)..."></textarea>
           <button id="postIncidentBtn" class="btn-primary">Göndər</button>
         </div>
 
@@ -909,7 +909,6 @@
       );
     }
 
-    // Rəsmi TfL API — hər 60 saniyədə avtomatik yenilənmə
     function applyTfLSeverityToDensity(d, severityDesc) {
       const s = (severityDesc || "").toLowerCase();
       if (s.includes("severe") || s.includes("closed")) {
@@ -1193,9 +1192,9 @@
               ${isWatched ? `<span class="tag watch">İzlənən Yol</span>` : ""}
               <strong>${inc.road_name}</strong>
             </div>
-            <span style="color:var(--muted); font-size:0.8rem;">@${inc.author} · ${inc.severity} · ${inc.created_time || ""}</span>
+            <span style="color:var(--muted); font-size:0.8rem;">@${inc.author} · Səviyyə: ${inc.severity} · ${inc.created_time || ""}</span>
           </div>
-          <p style="font-size:0.9rem; margin-bottom:10px;">${inc.note}</p>
+          ${inc.note ? `<p style="font-size:0.9rem; margin-bottom:10px;">${inc.note}</p>` : ""}
           <div style="display:flex; gap:8px;">
             <button data-confirm="${inc.id}">Təsdiqlə (${inc.confirmations || 1})</button>
             ${!isResolved ? `<button data-resolve="${inc.id}">Həll olundu</button>` : ""}
@@ -1246,10 +1245,6 @@
       const category = document.getElementById("incCategory").value;
       const severity = document.getElementById("incSeverity").value;
       const note = document.getElementById("incNote").value.trim();
-      if (note.length < 2) {
-        showToast("Ən az 2 simvolluq qeyd/şərh yaz.");
-        return;
-      }
 
       const isWatched = followedRoads.includes(road_name);
       const newDoc = {
