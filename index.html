@@ -467,7 +467,7 @@
 
       <div class="field">
         <label for="authPassword">Şifrə</label>
-        <input id="authPassword" type="password" placeholder="şifrə" />
+        <input id="authPassword" type="password" placeholder="şifrəni daxil edin" />
       </div>
 
       <div class="field" id="roleField" style="display:none;">
@@ -690,6 +690,7 @@
 
     const SPEED_LIMIT = 60;
     const STORAGE_KEY = "smarttraffic_tfl_fallback_v1";
+    const LOCAL_USERS_KEY = "smarttraffic_local_users_v1";
     const TFL_REFRESH_SECONDS = 60;
 
     let cloudOnline = false;
@@ -1308,7 +1309,13 @@
         return;
       }
 
+      if (password.length < 1) {
+        showToast("Şifrəni daxil et.");
+        return;
+      }
+
       const userKey = username.toLowerCase();
+      let finalUser = null;
 
       try {
         const userRef = doc(db, "users", userKey);
@@ -1316,37 +1323,64 @@
         setDbBadge(true);
 
         if (authMode === "register") {
-          if (snap.exists()) {
-            showToast(`"${username}" adı artıq qeydiyyatdadır. Başqa ad yaz və ya "Giriş Et" seç.`);
+          if (snap.exists() && snap.data().password) {
+            showToast(`"${username}" adı artıq qeydiyyatdadır. Başqa ad seç və ya "Giriş Et" ilə daxil ol.`);
             return;
           }
           await setDoc(userRef, {
             username,
+            password,
             role,
             created_ts: Date.now(),
             last_login: Date.now()
           });
+          finalUser = { username, role };
         } else {
-          await setDoc(userRef, {
-            username,
-            role: snap.exists() && snap.data().role ? snap.data().role : role,
-            last_login: Date.now()
-          }, { merge: true });
+          if (!snap.exists() || !snap.data().password) {
+            showToast(`"${username}" adlı hesab tapılmadı. Əvvəlcə "Qeydiyyatdan keç" ilə hesab yarat.`);
+            return;
+          }
+          const savedData = snap.data();
+          if (String(savedData.password) !== password) {
+            showToast("Şifrə yanlışdır! Düzgün şifrəni daxil et.");
+            return;
+          }
+          await setDoc(userRef, { last_login: Date.now() }, { merge: true });
+          finalUser = { username: savedData.username || username, role: savedData.role || role };
         }
-
-        const finalRole = snap.exists() && snap.data().role ? snap.data().role : role;
-        currentUser = { username, role: finalRole };
       } catch (_) {
-        currentUser = { username, role };
+        const localUsers = JSON.parse(localStorage.getItem(LOCAL_USERS_KEY) || "{}");
+        if (authMode === "register") {
+          if (localUsers[userKey]) {
+            showToast(`"${username}" adı artıq mövcuddur.`);
+            return;
+          }
+          localUsers[userKey] = { username, password, role };
+          localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(localUsers));
+          finalUser = { username, role };
+        } else {
+          const saved = localUsers[userKey];
+          if (!saved) {
+            showToast(`"${username}" hesabı tapılmadı. Əvvəlcə Qeydiyyatdan keç.`);
+            return;
+          }
+          if (saved.password !== password) {
+            showToast("Şifrə yanlışdır!");
+            return;
+          }
+          finalUser = { username: saved.username, role: saved.role };
+        }
       }
 
+      currentUser = finalUser;
       localStorage.setItem("smarttraffic_user", JSON.stringify(currentUser));
       guestEntered = false;
+      document.getElementById("authPassword").value = "";
       recomputeUserFollows();
       enterAppShell();
       showToast(authMode === "register"
-        ? `Qeydiyyat tamamlandı! Xoş gəldin, ${username}`
-        : `Xoş gəldin, ${username}`);
+        ? `Qeydiyyat tamamlandı! Xoş gəldin, ${currentUser.username}`
+        : `Xoş gəldin, ${currentUser.username}`);
     });
 
     document.getElementById("openAuthBtn").addEventListener("click", () => {
